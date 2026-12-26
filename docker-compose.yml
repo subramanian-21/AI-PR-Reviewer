@@ -1,0 +1,34 @@
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: aireviewer
+      POSTGRES_USER: aireviewer
+      POSTGRES_PASSWORD: aireviewer
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+  # Deployed stack only: `docker compose --profile prod up -d`
+  ollama:
+    image: ollama/ollama
+    profiles: ["prod"]
+    volumes:
+      - ollama:/root/.ollama
+
+  app:
+    build: .
+    profiles: ["prod"]
+    depends_on: [postgres, ollama]
+    env_file: .env
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      DB_URL: jdbc:postgresql://postgres:5432/aireviewer
+      OLLAMA_URL: http://ollama:11434
+    ports:
+      - "8080:8080"
+
+volumes:
+  pgdata:
+  ollama:

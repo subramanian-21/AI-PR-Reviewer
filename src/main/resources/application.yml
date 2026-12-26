@@ -1,6 +1,13 @@
 server:
   port: ${PORT:8080}
   forward-headers-strategy: framework
+  servlet:
+    session:
+      cookie:
+        # lax works when client and API share a site (localhost:5173 + localhost:8080, app.x.com + api.x.com).
+        # Different sites (e.g. app.vercel.app + api.onrender.com) need COOKIE_SAME_SITE=none and COOKIE_SECURE=true.
+        same-site: ${COOKIE_SAME_SITE:lax}
+        secure: ${COOKIE_SECURE:false}
 
 spring:
   application:
@@ -32,6 +39,10 @@ spring:
           temperature: 0.2
 
 app:
+  # The separately hosted client: where the browser goes after login/logout, and which origins may call the API.
+  frontend-url: ${FRONTEND_URL:http://localhost:5173/}
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}
   crypto:
     key: ${APP_CRYPTO_KEY:}
   bootstrap:

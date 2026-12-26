@@ -38,13 +38,28 @@ Text between `<!-- ai-review:locked -->` and `<!-- /ai-review:locked -->` is nev
 
 Postgres stores only metadata (doc index cards), drafts until committed, reviews and findings. Tokens are AES-GCM encrypted.
 
+## Architecture
+
+Two separately deployed apps:
+
+| App | Folder | Runs on (local) | What it is |
+|---|---|---|---|
+| API | `/` (Spring Boot) | http://localhost:8080 | REST API, OAuth sign-in, jobs, LLM calls. Serves no UI. |
+| Client | `frontend/` (React + TypeScript, Vite) | http://localhost:5173 | Static SPA. Talks to the API at `VITE_API_URL`. |
+
+How they connect:
+- **Sign-in:** the client links to `{API}/oauth2/authorization/{platformId}`. After GitHub login the API redirects the browser to `FRONTEND_URL`.
+- **API calls:** sent with credentials (session cookie). CORS on the API allows `CORS_ALLOWED_ORIGINS`.
+- **CSRF:** the client gets its token from `GET /api/public/csrf` and sends it as `X-XSRF-TOKEN`.
+- **Cookies:** `SameSite=Lax` works when both apps share a site (`localhost` on any port, or `app.example.com` + `api.example.com`). If they are on different sites (e.g. `*.vercel.app` + `*.onrender.com`), set `COOKIE_SAME_SITE=none` and `COOKIE_SECURE=true` (HTTPS required).
+
 ## Run locally
 
-Requirements: Java 17, Maven, Docker (for Postgres), and the `claude` CLI (local LLM provider).
+Requirements: Java 17, Maven, Node 20+, Docker (for Postgres), and the `claude` CLI (local LLM provider).
 
 1. Create a GitHub OAuth app with callback `http://localhost:8080/login/oauth2/code/1` (platform id 1 is seeded from the env vars below).
 2. Copy `.env.example` to `.env` and fill in `APP_CRYPTO_KEY` (`openssl rand -base64 32`), `BOOTSTRAP_ADMIN_LOGIN`, `BOOTSTRAP_GITHUB_CLIENT_ID/SECRET`.
-3. Start Postgres and the app:
+3. Start Postgres and the API:
 
 ```bash
 docker compose up -d postgres
@@ -54,7 +69,13 @@ docker compose up -d postgres
 set -a && source .env && set +a && mvn spring-boot:run
 ```
 
-Open http://localhost:8080 and sign in with GitHub.
+4. Start the client (in another terminal):
+
+```bash
+cd frontend && npm install && npm run dev
+```
+
+Open http://localhost:5173 and sign in with GitHub. To point the client at another API, copy `frontend/.env.example` to `frontend/.env` and change `VITE_API_URL`.
 
 ### LLM providers
 
@@ -63,13 +84,25 @@ Open http://localhost:8080 and sign in with GitHub.
 | `claude-cli` (default) | local development | runs `claude -p` with `--output-format json` in an empty temp dir; `CLAUDE_MODEL` (default `sonnet`) |
 | `ollama` | deployed (`prod` profile) | Spring AI Ollama chat model; `OLLAMA_MODEL` (default `qwen2.5-coder:7b`) |
 
-## Deploy (Ollama)
+## Deploy
+
+**API** (with Ollama): build the root `Dockerfile` and set `FRONTEND_URL`, `CORS_ALLOWED_ORIGINS` (and the cookie settings above if the client is on another site). Set the GitHub OAuth callback to `{API}/login/oauth2/code/1`.
+
+**Client:** any static host. Build with the API URL baked in:
 
 ```bash
-docker compose --profile prod up -d --build
+cd frontend && VITE_API_URL=https://api.example.com npm run build
 ```
 
-Then pull the model once: `docker compose exec ollama ollama pull qwen2.5-coder:7b`. Set the OAuth callback to your public URL `/login/oauth2/code/1`.
+Then upload `frontend/dist/`, or use `frontend/Dockerfile` (nginx, build arg `VITE_API_URL`).
+
+**Everything on one machine:**
+
+```bash
+PUBLIC_API_URL=http://localhost:8080 PUBLIC_WEB_URL=http://localhost:3000 docker compose --profile prod up -d --build
+```
+
+Client on :3000, API on :8080. Pull the model once: `docker compose exec ollama ollama pull qwen2.5-coder:7b`.
 
 ## Layout
 
@@ -83,7 +116,13 @@ llm/      gateway (claude CLI / Ollama), JSON output + retry, prompts
 doc/      scanner, front matter, generator, drafts, validator, publisher
 sync/     architecture change detection + doc sync
 review/   review engine, risk, redaction, cross-repo contracts, finding validation
-web/      REST controllers;  static/ vanilla JS dashboard
+web/      REST controllers
+
+frontend/ separate React + TypeScript client (Vite, React Router with hash routes)
+  src/config.ts    API base URL (VITE_API_URL)
+  src/api/         types mirroring the JSON, fetch client (credentials + CSRF), one function per endpoint
+  src/components/  auth, toast, job progress, line diff, hooks
+  src/pages/       team, workspace, repo tabs, draft editor, review, admin, notifications
 ```
 
 ## Not done yet

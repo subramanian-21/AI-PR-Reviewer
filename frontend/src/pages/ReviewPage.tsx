@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { api } from '../api/endpoints';
 import { useAction, useLoad } from '../components/hooks';
+import { Markdown } from '../components/Markdown';
 import { Badge, Card, Empty, Loading, short } from '../components/ui';
 
 export function ReviewPage() {
@@ -42,7 +43,7 @@ export function ReviewPage() {
         )}
       </p>
       {rv.error && <Card>Failed: {rv.error}</Card>}
-      {rv.summary && <Card><pre style={{ border: 0, background: 'none', padding: 0 }}>{rv.summary}</pre></Card>}
+      {rv.summary && <Card><Markdown text={rv.summary} /></Card>}
 
       <h2>Findings ({findings.length})</h2>
       {findings.length ? findings.map((f) => (

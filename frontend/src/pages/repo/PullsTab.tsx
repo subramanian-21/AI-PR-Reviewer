@@ -41,12 +41,12 @@ export function PullsTab({ detail }: TabProps) {
               <td>{p.title} {p.draft && <Badge value="draft" />}</td>
               <td>{p.author}</td>
               <td><code>{p.headRef}</code> → <code>{p.baseRef}</code></td>
-              <td className="row">
+              <td><div className="row">
                 <button disabled={busy || !!running} onClick={() => start(p.number, 'QUICK')}>Quick</button>
                 {hasDocs && <button className="primary" disabled={busy || !!running} onClick={() => start(p.number, 'FULL')}>Full review</button>}
                 {outdated && <button disabled={busy || !!running} onClick={() => start(p.number, 'FULL', true)}>Sync &amp; review</button>}
                 <button onClick={() => run(() => api.pullReviews(repo.id, p.number)).then((r) => r && setHistory({ pr: p.number, reviews: r }))}>History</button>
-              </td>
+              </div></td>
             </tr>
           )) : <tr><td colSpan={5} className="muted">No open pull requests.</td></tr>}
         </tbody>
